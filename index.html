@@ -2,20 +2,31 @@
 <html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <title>Перед здачею</title>
+<meta name="app-version" content="2.0">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f5f2;color:#182a22;font:16px/1.55 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:34px 18px 48px}header{margin-bottom:25px}h1{font-size:clamp(2rem,6vw,3.6rem);letter-spacing:-.05em;line-height:1.08;margin:8px 0}h2{font-size:1.35rem;margin-top:0}header p{max-width:64ch}small,.muted{color:#465b51}.badge{font-size:.85rem;font-weight:bold;color:#275746}.panel{padding:23px;background:white;border:1px solid #d5ded7;border-radius:18px;margin-top:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.wide{grid-column:1/-1}label{display:block;font-weight:650}input,select,textarea{display:block;margin-top:4px;width:100%;border:1px solid #9eafa4;border-radius:8px;padding:9px 11px;background:#fff;color:inherit;font:inherit}textarea{resize:vertical;min-height:75px}.row{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0}button{border:1px solid #245c48;border-radius:9px;background:#245c48;color:white;padding:10px 14px;font:inherit;font-weight:650;cursor:pointer}button.secondary{background:#eff6f1;color:#24513f}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #bd6d22;outline-offset:2px}.result{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;background:#f0f5f1;border-radius:8px;margin-top:12px}.error{background:#fff1e6;color:#783518}#preview{border-left:3px solid #99b2a3;padding:12px 16px}details{margin-top:14px}summary{cursor:pointer}@media(max-width:630px){.grid{grid-template-columns:1fr}.panel{padding:16px}}
 </style>
 <main>
-<header><div class="badge">ЛОКАЛЬНИЙ ПРОТОТИП</div><h1>Перед здачею</h1><p>Створи чернетку Word з готових даних або перевір уже написаний текст. Файл працює без сервера. Дані не зберігаються в застосунку і не надсилаються назовні.</p></header>
+<header><div class="badge">ПРОТОТИП · ВЕРСІЯ 2</div><h1>Перед здачею</h1><p>Створи чернетку Word з готових даних або перевір уже написаний текст. Файл працює без сервера. Дані не зберігаються в застосунку і не надсилаються назовні.</p></header>
 <section class="panel"><h2>1. Створити документ</h2>
 <form id="generator" autocomplete="off">
-<label for="type">Тип документа</label><select id="type"><option value="claim">Досудова претензія</option><option value="bank">Пояснення для банку</option></select>
+<label for="type">Тип документа</label><select id="type"><option value="claim">Досудова претензія</option><option value="bank">Пояснення для банку</option><option value="memo">Юридична консультація / меморандум</option><option value="letter">Діловий лист</option></select>
 <div class="row"><button type="button" class="secondary" id="sample">Заповнити вигаданим прикладом</button><button type="button" class="secondary" id="clear">Очистити поля</button></div>
 <p class="muted">Поля із * обов’язкові. Результат є чернеткою: перевір факти, вимоги й доказову базу перед використанням.</p><div id="fields" class="grid"></div>
 <div class="row"><button type="submit">Завантажити Word (.docx)</button></div><div id="formstatus" role="status" aria-live="polite"></div>
 </form>
 <details id="details"><summary>Попередній перегляд документа</summary><div class="result" id="preview" aria-live="polite">Заповни обов’язкові поля, щоб побачити текст.</div></details></section>
-<section class="panel"><h2>2. Перевірити готовий текст</h2>
+<section class="panel"><h2>2. Створити Word за своїм шаблоном</h2>
+<p class="muted">Встав текст зразка і заміни змінні місця на поля, наприклад <code>{{Адресат}}</code>. Повторення одного поля заповнюється один раз. Оригінальне оформлення Word не імпортується, а текст і абзаци зберігаються.</p>
+<form id="custom" autocomplete="off">
+<label>Текст шаблону<textarea id="template" rows="7" maxlength="50000" placeholder="Кому: {{Адресат}}"></textarea></label>
+<div class="row"><button type="button" class="secondary" id="customdemo">Завантажити вигаданий шаблон</button><button type="button" class="secondary" id="customreset">Очистити шаблон</button></div>
+<div id="templateFields" class="grid"></div>
+<div class="row"><button type="submit">Завантажити Word зі свого шаблону</button></div>
+<div id="customStatus" role="status" aria-live="polite"></div>
+<details><summary>Переглянути заповнений шаблон</summary><div id="customPreview" class="result"></div></details>
+</form></section>
+<section class="panel"><h2>3. Перевірити готовий текст</h2>
 <p class="muted">Перевірка порівнює лише рядки зі згадкою судового збору та додатки за назвами. Вона не розраховує збір і не читає вміст файлів.</p>
 <form id="checker" autocomplete="off"><div class="grid">
 <label class="wide">Текст документа<textarea id="source" rows="6" placeholder="Встав текст. Щоб перевірити додатки, включи заголовок «Додатки:» та по одному пункту на рядок."></textarea></label>
@@ -33,24 +44,52 @@ const configs={
  bank:{title:'Пояснення для банку',filename:'poiasnennia-dlia-banku.docx',fields:[
  ['to','Кому: назва банку',1,0],['from','Від кого: ПІБ або назва, адреса й контакт',1,1],['date','Дата документа',0,0,'date'],['ref','Дата й номер запиту банку',0,0],['work','Вид діяльності й джерело коштів',1,1],['facts','Підтверджені пояснення щодо операцій',1,1],['proof','Додатки, по одному на рядок',0,1],['sign','ПІБ для підпису',0,0]]}
 };
+Object.assign(configs,{
+ memo:{title:'Юридична консультація',filename:'iurydychna-konsultatsiia.docx',fields:[
+ ['to','Для кого підготовлено',1,0],['from','Хто підготував',1,0],['date','Дата документа',0,0,'date'],['ref','Тема консультації',1,0],['facts','Вихідні обставини',1,1],['question','Питання для аналізу',1,1],['analysis','Твій правовий аналіз',1,1],['conclusion','Твій висновок і наступні кроки',1,1],['proof','Перевірені джерела або додатки, по одному на рядок',0,1]]},
+ letter:{title:'Діловий лист',filename:'dilovyi-lyst.docx',fields:[
+ ['to','Кому: назва або ПІБ',1,1],['from','Від кого: назва або ПІБ та контакт',1,1],['date','Дата документа',0,0,'date'],['ref','Тема листа',1,0],['facts','Текст листа',1,1],['proof','Додатки, по одному на рядок',0,1],['sign','ПІБ для підпису',0,0]]}
+});
 const demo={
  claim:{to:'ТОВ «Зразок Меблі»\nм. Місто, вул. Прикладна, 10',from:'Олена Прикладна\nм. Місто, вул. Тестова, 2',date:'2026-12-09',ref:'№ Т-015 від 01.11.2026',facts:'01.11.2026 я замовила письмовий стіл і перерахувала 3 000 грн передоплати. Станом на дату претензії товар не доставлено.',ask:'Прошу повернути передоплату в розмірі 3 000 грн та повідомити про результат розгляду претензії.',proof:'Підтвердження замовлення.pdf\nКвитанція.pdf',sign:'Олена Прикладна'},
  bank:{to:'АТ «Банк Зразок»',from:'ФОП Марко Прикладний',date:'2026-12-09',ref:'№ Д-02 від 02.12.2026',work:'Надаю послуги з монтажу відео. Надходження за вказаний у запиті період є оплатою цих послуг.',facts:'Збільшення надходжень у листопаді пов’язане з оплатою двох замовлень, виконаних у жовтні. Додаю рахунки за цими замовленнями.',proof:'Рахунок 01.pdf\nРахунок 02.pdf',sign:'Марко Прикладний'}
 };
+Object.assign(demo,{
+ memo:{to:'ТОВ «Компанія Зразок»',from:'Олена Прикладна',date:'2026-12-09',ref:'Узгодження строку передання файлів',facts:'Компанія готує проєкт договору. В одному пункті вказано 15 грудня, а в додатку — 20 грудня.',question:'Яку дату сторони фактично погодили?',analysis:'Обидві дати є у проєкті. Документа, що підтверджує остаточну домовленість, у тестовому пакеті немає.',conclusion:'До підписання уточнити дату й однаково зазначити її в договорі та додатку.'},
+ letter:{to:'ТОВ «Компанія Зразок»',from:'Олена Прикладна',date:'2026-12-09',ref:'Уточнення комплекту матеріалів',facts:'Просимо підтвердити, чи остаточний перелік матеріалів наведено в доданому файлі. Якщо перелік змінився, просимо надіслати актуальну версію.',proof:'Перелік матеріалів.pdf',sign:'Олена Прикладна'}
+});
 const lines=s=>String(s||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
 const esc=s=>String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 function build(type,v){
  const c=configs[type], out=[], add=(s,style='body')=>{for(const t of lines(s))out.push({t,style});};
  add('Кому: '+v.to,'right');add('Від: '+v.from,'right');add(c.title.toUpperCase(),'title');
- if(v.ref)add((type==='claim'?'Договір / замовлення: ':'Запит банку: ')+v.ref);
+ if(v.ref)add(({claim:'Договір / замовлення: ',bank:'Запит банку: ',memo:'Тема: ',letter:'Тема: '})[type]+v.ref);
+ if(type==='memo'){
+  for(const [heading,key] of [['Вихідні обставини','facts'],['Питання','question'],['Аналіз','analysis'],['Висновок','conclusion']]){add(heading,'bold');add(v[key]);}
+ }else{
  if(type==='bank'){add('Діяльність і джерело коштів','bold');add(v.work);add('Пояснення щодо операцій','bold');}
- else add('Обставини','bold');
+ else if(type==='claim') add('Обставини','bold');
  add(v.facts);
  if(type==='claim'){add('Вимога','bold');add(v.ask);if(v.due)add('Запропонований строк виконання: '+v.due);}
- if(lines(v.proof).length){add('Додатки:','bold');lines(v.proof).forEach((s,i)=>add((i+1)+'. '+s));}
+ }
+ if(lines(v.proof).length){add(type==='memo'?'Джерела та додатки:':'Додатки:','bold');lines(v.proof).forEach((s,i)=>add((i+1)+'. '+s));}
  if(v.date)add('Дата: '+v.date.split('-').reverse().join('.'));
  if(v.sign)add('Підпис: __________________  '+v.sign);
  return out;
+}
+const tokenPattern=()=>/\{\{([^{}\r\n]{1,80})\}\}/gu;
+function parseTemplate(s){
+ const keys=[...new Set([...s.matchAll(tokenPattern())].map(m=>m[1].trim()))];
+ const stray=s.replace(tokenPattern(),'');
+ if(keys.includes('') || /\{\{|\}\}/.test(stray))return {error:'Перевір дужки полів. Приклад: {{Назва поля}}.'};
+ if(keys.length>50)return {error:'У цій версії можна створити до 50 полів.'};
+ return {keys};
+}
+function applyTemplate(s,values){
+ return s.replace(tokenPattern(),(_,key)=>values.get(key.trim())||'');
+}
+function customParagraphs(s){
+ return s.replace(/\r\n?/g,'\n').trim().split('\n').map(t=>({t,style:'body'}));
 }
 function zip(files){
  const enc=new TextEncoder(), local=[], central=[];let offset=0,total=0;
@@ -123,5 +162,37 @@ if(typeof document!=='undefined'){
  function loadCheck(bad){if(($('source').value||$('names').value||$('amount').value||$('files').files.length)&&!window.confirm('Замінити поточні дані перевірки прикладом?'))return;$('files').value='';$('source').value='Судовий збір становить 2 662,40 грн.\nДокумент подається на розгляд.\nСудовий збір: '+(bad?'5 324,80':'2 662,40')+' грн.\n\nДодатки:\n1. Договір.pdf\n2. Квитанція.pdf';$('amount').value='2 662,40';$('names').value='Договір.pdf'+(bad?'':'\nКвитанція.pdf');$('checker').requestSubmit();}
  $('bad').onclick=()=>loadCheck(true);$('good').onclick=()=>loadCheck(false);
  render();
+ const tpl=$('template'), tf=$('templateFields'), st=$('customStatus'), cp=$('customPreview');
+ let fieldMap=new Map(), model={keys:[]};
+ const getValues=()=>new Map([...fieldMap].map(([k,e])=>[k,e.value.trim()]));
+ function customUpdate(){
+  st.textContent=model.error||'';
+  const values=getValues();
+  cp.textContent=model.error||(!tpl.value.trim()?'Встав текст шаблону.':tpl.value.replace(tokenPattern(),(_,k)=>values.get(k.trim())||'['+k.trim()+']'));
+ }
+ function templateSync(keep=true){
+  const old=keep?getValues():new Map();
+  model=parseTemplate(tpl.value); tf.replaceChildren();fieldMap=new Map();
+  for(const k of model.keys||[]){
+   const label=document.createElement('label'), e=document.createElement('textarea');
+   label.textContent=k+' *';e.required=true;e.rows=2;e.maxLength=10000;e.value=old.get(k)||'';label.append(e);tf.append(label);fieldMap.set(k,e);
+  }
+  customUpdate();
+ }
+ tpl.addEventListener('input',()=>templateSync());tf.addEventListener('input',customUpdate);
+ $('customdemo').onclick=()=>{
+  if(tpl.value.trim()&&!window.confirm('Замінити текст вигаданим шаблоном?'))return;
+  tpl.value='Кому: {{Адресат}}\n\nЩодо: {{Тема}}\n\n{{Текст листа}}\n\nЗ повагою,\n{{Підпис}}\nДля відповіді: {{Підпис}}';
+  templateSync(false);
+ };
+ $('customreset').onclick=()=>{if(tpl.value.trim()&&!window.confirm('Очистити текст і значення полів?'))return;tpl.value='';templateSync(false);};
+ $('custom').addEventListener('submit',e=>{
+  e.preventDefault(); const values=getValues();
+  if(model.error||!tpl.value.trim()||[...values.values()].some(x=>!x)){st.textContent=model.error||'Встав шаблон і заповни всі його поля.';return;}
+  const a=document.createElement('a'),url=URL.createObjectURL(docx(customParagraphs(applyTemplate(tpl.value,values))));
+  a.href=url;a.download='dokument-za-shablonom.docx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  st.textContent='Файл сформовано. Перевір завантаження у браузері.';
+ });
+ templateSync();
 }
 </script></html>
