@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Перед здачею</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f2;color:#182a22;font:16px/1.55 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:34px 18px 48px}header{margin-bottom:25px}h1{font-size:clamp(2rem,6vw,3.6rem);letter-spacing:-.05em;line-height:1.08;margin:8px 0}h2{font-size:1.35rem;margin-top:0}header p{max-width:64ch}small,.muted{color:#465b51}.badge{font-size:.85rem;font-weight:bold;color:#275746}.panel{padding:23px;background:white;border:1px solid #d5ded7;border-radius:18px;margin-top:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.wide{grid-column:1/-1}label{display:block;font-weight:650}input,select,textarea{display:block;margin-top:4px;width:100%;border:1px solid #9eafa4;border-radius:8px;padding:9px 11px;background:#fff;color:inherit;font:inherit}textarea{resize:vertical;min-height:75px}.row{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0}button{border:1px solid #245c48;border-radius:9px;background:#245c48;color:white;padding:10px 14px;font:inherit;font-weight:650;cursor:pointer}button.secondary{background:#eff6f1;color:#24513f}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #bd6d22;outline-offset:2px}.result{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;background:#f0f5f1;border-radius:8px;margin-top:12px}.error{background:#fff1e6;color:#783518}#preview{border-left:3px solid #99b2a3;padding:12px 16px}details{margin-top:14px}summary{cursor:pointer}@media(max-width:630px){.grid{grid-template-columns:1fr}.panel{padding:16px}}
+</style>
+<main>
+<header><div class="badge">ЛОКАЛЬНИЙ ПРОТОТИП</div><h1>Перед здачею</h1><p>Створи чернетку Word з готових даних або перевір уже написаний текст. Файл працює без сервера. Дані не зберігаються в застосунку і не надсилаються назовні.</p></header>
+<section class="panel"><h2>1. Створити документ</h2>
+<form id="generator" autocomplete="off">
+<label for="type">Тип документа</label><select id="type"><option value="claim">Досудова претензія</option><option value="bank">Пояснення для банку</option></select>
+<div class="row"><button type="button" class="secondary" id="sample">Заповнити вигаданим прикладом</button><button type="button" class="secondary" id="clear">Очистити поля</button></div>
+<p class="muted">Поля із * обов’язкові. Результат є чернеткою: перевір факти, вимоги й доказову базу перед використанням.</p><div id="fields" class="grid"></div>
+<div class="row"><button type="submit">Завантажити Word (.docx)</button></div><div id="formstatus" role="status" aria-live="polite"></div>
+</form>
+<details id="details"><summary>Попередній перегляд документа</summary><div class="result" id="preview" aria-live="polite">Заповни обов’язкові поля, щоб побачити текст.</div></details></section>
+<section class="panel"><h2>2. Перевірити готовий текст</h2>
+<p class="muted">Перевірка порівнює лише рядки зі згадкою судового збору та додатки за назвами. Вона не розраховує збір і не читає вміст файлів.</p>
+<form id="checker" autocomplete="off"><div class="grid">
+<label class="wide">Текст документа<textarea id="source" rows="6" placeholder="Встав текст. Щоб перевірити додатки, включи заголовок «Додатки:» та по одному пункту на рядок."></textarea></label>
+<label>Погоджена сума судового збору (грн)<input id="amount" inputmode="decimal" placeholder="Наприклад, 2 662,40"></label>
+<label>Файли додатків (читаються лише назви)<input id="files" type="file" multiple></label>
+<label class="wide">Або додай назви вручну, по одній на рядок<textarea id="names" rows="2"></textarea></label></div>
+<div class="row"><button type="submit">Перевірити текст</button><button type="button" class="secondary" id="bad">Приклад із помилками</button><button type="button" class="secondary" id="good">Чистий приклад</button></div>
+<div id="report" class="result" role="status" aria-live="polite">Результат з’явиться тут.</div></form></section>
+</main>
+<script>
+'use strict';
+const configs={
+ claim:{title:'Досудова претензія',filename:'dosudova-pretenziia.docx',fields:[
+ ['to','Кому: назва або ПІБ та адреса',1,1],['from','Від кого: ПІБ або назва, адреса й контакт',1,1],['date','Дата документа',0,0,'date'],['ref','Номер і дата договору / замовлення',0,0],['facts','Що сталося: опиши факти своїми словами',1,1],['ask','Вимога до отримувача',1,1],['due','Запропонований строк виконання (якщо потрібен)',0,0],['proof','Додатки, по одному на рядок',0,1],['sign','ПІБ для підпису',0,0]]},
+ bank:{title:'Пояснення для банку',filename:'poiasnennia-dlia-banku.docx',fields:[
+ ['to','Кому: назва банку',1,0],['from','Від кого: ПІБ або назва, адреса й контакт',1,1],['date','Дата документа',0,0,'date'],['ref','Дата й номер запиту банку',0,0],['work','Вид діяльності й джерело коштів',1,1],['facts','Підтверджені пояснення щодо операцій',1,1],['proof','Додатки, по одному на рядок',0,1],['sign','ПІБ для підпису',0,0]]}
+};
+const demo={
+ claim:{to:'ТОВ «Зразок Меблі»\nм. Місто, вул. Прикладна, 10',from:'Олена Прикладна\nм. Місто, вул. Тестова, 2',date:'2026-12-09',ref:'№ Т-015 від 01.11.2026',facts:'01.11.2026 я замовила письмовий стіл і перерахувала 3 000 грн передоплати. Станом на дату претензії товар не доставлено.',ask:'Прошу повернути передоплату в розмірі 3 000 грн та повідомити про результат розгляду претензії.',proof:'Підтвердження замовлення.pdf\nКвитанція.pdf',sign:'Олена Прикладна'},
+ bank:{to:'АТ «Банк Зразок»',from:'ФОП Марко Прикладний',date:'2026-12-09',ref:'№ Д-02 від 02.12.2026',work:'Надаю послуги з монтажу відео. Надходження за вказаний у запиті період є оплатою цих послуг.',facts:'Збільшення надходжень у листопаді пов’язане з оплатою двох замовлень, виконаних у жовтні. Додаю рахунки за цими замовленнями.',proof:'Рахунок 01.pdf\nРахунок 02.pdf',sign:'Марко Прикладний'}
+};
+const lines=s=>String(s||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+const esc=s=>String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+function build(type,v){
+ const c=configs[type], out=[], add=(s,style='body')=>{for(const t of lines(s))out.push({t,style});};
+ add('Кому: '+v.to,'right');add('Від: '+v.from,'right');add(c.title.toUpperCase(),'title');
+ if(v.ref)add((type==='claim'?'Договір / замовлення: ':'Запит банку: ')+v.ref);
+ if(type==='bank'){add('Діяльність і джерело коштів','bold');add(v.work);add('Пояснення щодо операцій','bold');}
+ else add('Обставини','bold');
+ add(v.facts);
+ if(type==='claim'){add('Вимога','bold');add(v.ask);if(v.due)add('Запропонований строк виконання: '+v.due);}
+ if(lines(v.proof).length){add('Додатки:','bold');lines(v.proof).forEach((s,i)=>add((i+1)+'. '+s));}
+ if(v.date)add('Дата: '+v.date.split('-').reverse().join('.'));
+ if(v.sign)add('Підпис: __________________  '+v.sign);
+ return out;
+}
+function zip(files){
+ const enc=new TextEncoder(), local=[], central=[];let offset=0,total=0;
+ function packet(n){const b=new Uint8Array(n);return [b,new DataView(b.buffer)];}
+ function crc(b){let h=0xffffffff;for(const x of b){h^=x;for(let j=0;j<8;j++)h=(h>>>1)^((h&1)?0xedb88320:0);}return (h^0xffffffff)>>>0;}
+ for(const [name,value] of Object.entries(files)){
+  const k=enc.encode(name),v=enc.encode(value),sum=crc(v);let [l,d]=packet(30);
+  d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(12,33,true);d.setUint32(14,sum,true);d.setUint32(18,v.length,true);d.setUint32(22,v.length,true);d.setUint16(26,k.length,true);
+  let [c,e]=packet(46);e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(14,33,true);e.setUint32(16,sum,true);e.setUint32(20,v.length,true);e.setUint32(24,v.length,true);e.setUint16(28,k.length,true);e.setUint32(42,offset,true);
+  local.push(l,k,v);central.push(c,k);offset+=30+k.length+v.length;total+=46+k.length;
+ }
+ const [end,d]=packet(22), count=Object.keys(files).length;d.setUint32(0,0x06054b50,true);d.setUint16(8,count,true);d.setUint16(10,count,true);d.setUint32(12,total,true);d.setUint32(16,offset,true);
+ return new Blob([...local,...central,end],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+function docx(paras){
+ const p=paras.map(({t,style})=>'<w:p><w:pPr><w:spacing w:after="'+(style==='title'?240:105)+'"/>'+(['title','right'].includes(style)?'<w:jc w:val="'+(style==='title'?'center':'right')+'"/>':'')+'</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/>' + (['title','bold'].includes(style)?'<w:b/>':'')+'<w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr><w:t xml:space="preserve">'+esc(t)+'</w:t></w:r></w:p>').join('');
+ const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+ return zip({'[Content_Types].xml':xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+ '_rels/.rels':xml+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+ 'word/document.xml':xml+'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+p+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1417" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>'});
+}
+function cents(s){const n=String(s).trim().replace(/[ \u00a0\u202f]/g,'');if(!/^\d{1,11}(?:[.,]\d{1,2})?$/.test(n))return null;const [a,b='']=n.split(/[.,]/);return Number(a)*100+Number(b.padEnd(2,'0'));}
+function clean(s){return s.normalize('NFC').toLowerCase().trim().replace(/^\s*(?:\d+[.)]|[•–-])\s*/,'').replace(/[.;:,]+$/,'').replace(/\.(?:pdf|docx?|jpe?g|png|webp|tiff?|xlsx?|heic)$/i,'').replace(/[._-]+/g,' ').replace(/\s+/g,' ').trim();}
+function scan(s,agreed,filenames){
+ const all=s.split(/\r?\n/);const a=cents(agreed),messages=[];let feeHits=0,attachmentChecks=0,issues=0;
+ if(String(agreed).trim()&&a===null)messages.push('⚠ Некоректний формат погодженої суми. Введи, наприклад, 2 662,40.');
+ if(a!==null){
+  for(const [i,line] of all.entries()){
+   if(!/судов[а-яіїєґ]*\s+збор[а-яіїєґ]*|судов[а-яіїєґ]*\s+збір/iu.test(line))continue;
+   for(const m of line.matchAll(/(?<![\d.,])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)([.,]\d{1,2})?\s*(?:грн\.?|грив(?:ень|ні|ня)|₴)(?=$|[\s,.;:)])/giu)){
+    feeHits++;if(cents(m[1]+(m[2]||''))!==a){issues++;messages.push('⚠ Рядок '+(i+1)+': «'+m[0].trim()+'» відрізняється від погодженої суми. Перевір контекст.\n'+line.trim());}
+   }
+  }
+  if(!feeHits)messages.push('Суму не зіставлено: потрібні згадка судового збору та число з «грн» або «₴» в одному рядку.');
+ }else if(!String(agreed).trim())messages.push('Суму не перевірено: погоджену суму не вказано.');
+ const idx=all.findIndex(x=>/^\s*додатки\s*:?\s*$/iu.test(x));
+ if(idx<0)messages.push('Додатки не перевірено: немає окремого заголовка «Додатки:».');
+ else{
+  let list=[];
+  for(let i=idx+1;i<all.length;i++){const x=all[i].trim();if(!x){if(list.length)break;continue;}if(/^(?:дата|підпис)\s*[:_]/iu.test(x))break;list.push({x,num:i+1});}
+  const f=new Set(filenames.map(clean).filter(Boolean));
+  if(!list.length)messages.push('Після заголовка «Додатки:» не знайдено переліку.');
+  if(list.length&&!f.size)messages.push('Назв файлів не надано: додатки не зіставлено.');
+  if(f.size)for(const {x,num} of list){attachmentChecks++;if(!f.has(clean(x))){issues++;messages.push('⚠ Рядок '+num+': не знайдено збігу за назвою для «'+x+'». Файл може мати іншу назву.');}}
+ }
+ return {issues,feeHits,attachmentChecks,messages};
+}
+if(typeof document!=='undefined'){
+ const $=id=>document.getElementById(id), fields=$('fields'), type=$('type'), cache={};
+ function values(){return Object.fromEntries([...fields.querySelectorAll('input,textarea')].map(e=>[e.name,e.value.trim()]));}
+ function update(){
+  const v=values();$('formstatus').textContent='';
+  $('preview').textContent=configs[type.value].fields.some(([k,,req])=>req&&!v[k])?'Заповни обов’язкові поля, щоб побачити текст.':build(type.value,v).map(p=>p.t).join('\n\n');
+ }
+ function render(v={}){
+  fields.replaceChildren();for(const [key,label,req,area,inputType] of configs[type.value].fields){
+   const l=document.createElement('label');if(area)l.className='wide';l.textContent=label+(req?' *':'');
+   const e=document.createElement(area?'textarea':'input');e.name=key;e.required=!!req;if(!area)e.type=inputType||'text';e.value=v[key]||'';l.append(e);fields.append(l);
+  } update();
+ }
+ let prev=type.value;
+ type.addEventListener('change',()=>{cache[prev]=values();prev=type.value;render(cache[prev]);});
+ fields.addEventListener('input',update);
+ $('sample').addEventListener('click',()=>{if(Object.values(values()).some(Boolean)&&!window.confirm('Замінити введені поля вигаданим прикладом?'))return;render(demo[type.value]);$('details').open=true;});
+ $('clear').addEventListener('click',()=>{if(Object.values(values()).some(Boolean)&&!window.confirm('Очистити поля цього документа?'))return;render();delete cache[type.value];});
+ $('generator').addEventListener('submit',e=>{e.preventDefault();const v=values(), c=configs[type.value];if(c.fields.some(([k,,r])=>r&&!v[k])){$('formstatus').textContent='Заповни обов’язкові поля змістовним текстом.';return;}const a=document.createElement('a'),url=URL.createObjectURL(docx(build(type.value,v)));a.href=url;a.download=c.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);$('formstatus').textContent='Файл сформовано. Перевір завантаження у браузері.';});
+ $('checker').addEventListener('submit',e=>{e.preventDefault();const names=[...lines($('names').value),...[...$('files').files].map(f=>f.name)], res=scan($('source').value,$('amount').value,names),el=$('report');
+ el.classList.toggle('error',!!res.issues);const count='Зіставлено згадок суми: '+res.feeHits+'; позицій додатків: '+res.attachmentChecks+'.';
+ el.textContent=[res.issues?'Розбіжностей для перевірки: '+res.issues+'.':(res.feeHits||res.attachmentChecks)?'У зіставлених позиціях розбіжностей не знайдено.':'Поки немає зіставлених позицій.',count,...res.messages].join('\n\n');});
+ function loadCheck(bad){if(($('source').value||$('names').value||$('amount').value||$('files').files.length)&&!window.confirm('Замінити поточні дані перевірки прикладом?'))return;$('files').value='';$('source').value='Судовий збір становить 2 662,40 грн.\nДокумент подається на розгляд.\nСудовий збір: '+(bad?'5 324,80':'2 662,40')+' грн.\n\nДодатки:\n1. Договір.pdf\n2. Квитанція.pdf';$('amount').value='2 662,40';$('names').value='Договір.pdf'+(bad?'':'\nКвитанція.pdf');$('checker').requestSubmit();}
+ $('bad').onclick=()=>loadCheck(true);$('good').onclick=()=>loadCheck(false);
+ render();
+}
+</script></html>
